@@ -1,165 +1,53 @@
-TÖÖTUKASSA JOB OFFER SEARCH CLI
+# Tööotsingu abiline
 
-================================================================================
+**Autorid** Andi Kipper, Jaanus Juhanson ja Gregor Erik Konsa
 
+Eestikeelne Pythoni programm otsib Eesti Töötukassa avalikke tööpakkumisi. Tulemuses on ametinimetus, tööandja, asukoht, avaldatud palgasumma ja link kuulutusele.
 
+## Graafiline rakendus
 
-A lightweight Python command-line application that queries the Estonian
+Vaja on Python 3.10 või uuemat koos Tkinteriga ning internetiühendust Töötukassa päringuteks.
 
-Unemployment Insurance Fund (Eesti Töötukassa) public GraphQL API to search
+```sh
+python -m pip install -r requirements.txt
+python gui.py
+```
 
-and display active job listings by keyword.
+Thonnys paigalda `pypdf` menüüst **Tools → Manage packages** (versioon `7.3.1`), ava `gui.py` ja vajuta **F5**. Hoia projekti Pythoni failid samas kaustas.
 
+- **Vali CV** avab tekstiga PDF-i või Wordi `.docx` faili. Rakendus pakub ametinimetuste ja oskuste vastete järgi üht tööpakkumist ning selgitab valikut. CV sisu ja faili asukoht jäävad arvutisse.
+- **Sobib** avab pakkumise andmed. **Kandideeri Töötukassas** avab originaalkuulutuse brauseris.
+- **Ei sobi** avab unistuste ameti välja. Sama otsingu saab avada nupuga **Otsi ametit ilma CV-ta**. Sisesta amet ja vajuta **Enter**.
 
+Loetamatu, skannitud või parooliga kaitstud PDF-i korral vali tekstiga PDF või Wordi CV. Võid jätkata ka ametiotsinguga. PDF võib olla kuni 25 lehekülge pikk ja CV fail kuni 10 MB.
 
+## Käsurida
 
+Käsureaversioon kasutab Pythoni standardteeki.
 
-FEATURES
+```sh
+python main.py
+python main.py --keyword "puhastusteenindaja"
+python main.py --all
+python main.py --all --limit 10
+```
 
---------------------------------------------------------------------------------
+Argumentideta käivitamisel küsib programm märksõna. Tühja sisendi korral laadib see kõik Töötukassa avaliku otsingu tulemused. Kõigi kuulutuste ja nende avaliku palgainfo laadimine võib võtta mõne minuti. Piiratud otsingu statistika käib kuvatud kuulutuste kohta.
 
-- Interactive Keyword Search: Filter job offers by keyword (otsisona), or leave
+Esialgne käsurea näide on failis `tootukassa_working.py`.
 
-  the prompt blank to fetch the latest available listings across all categories.
+## Andmed ja palgastatistika
 
-- Zero External Dependencies: Built exclusively with Python's built-in standard
+[Töötukassa avalik tööpakkumiste otsing](https://www.tootukassa.ee/et/toopakkumised) kasutab GraphQL-liidest. Programm loeb selle JSON-vastuseid lehekülgede kaupa ja küsib avaldatud palgasummad kuulutuste detailidest. Tulemused pärinevad käivitamise ajal kättesaadavatest kuulutustest.
 
-  library (json and urllib.request) — no pip install or virtual environment
+Kokkuvõte näitab kuvatud pakkumiste arvu ning väikseimat ja suurimat avaldatud palgasummat eurodes. Vahemiku puhul lähevad arvesse mõlemad piirid. Ühe piiri puhul läheb arvesse see avaldatud summa. Pakkumised, millel arvuline palgainfo puudub, lähevad arvesse pakkumiste koguarvus. Summasid kuvatakse nii, nagu need kuulutuses esitati, ja eri töökoormuste summasid ei teisendata.
 
-  setup required.
+Veebilehe GraphQL-liides võib muutuda. Ühenduse tõrke või ootamatu vastuse korral kuvab programm eestikeelse veateate.
 
-- Clean Terminal Output: Displays each matching job's title, employer (falling
+## Testid
 
-  back to brand name if the company name is omitted), approval date, and total
+```sh
+python -m unittest discover -s tests -v
+```
 
-  result count.
-
-
-
-
-
-REQUIREMENTS
-
---------------------------------------------------------------------------------
-
-- Python 3.9 or higher (uses built-in list[dict] type annotations)
-
-- Active internet connection (to reach https://www.tootukassa.ee/web/graphql)
-
-
-
-
-
-INSTALLATION & USAGE
-
---------------------------------------------------------------------------------
-
-1. Clone or download the project files to your local machine:
-
-   git clone <your-repository-url>
-
-   cd <your-project-folder>
-
-
-
-2. Run the script from your terminal:
-
-   python main.py
-
-   (Replace main.py with your actual .py filename if different.)
-
-
-
-3. Enter a search keyword when prompted (or press Enter immediately to list
-
-   all recent job offers):
-
-   Sisesta märksõna (tühi = kõik): arendaja
-
-
-
-
-
-EXAMPLE OUTPUT
-
---------------------------------------------------------------------------------
-
-Sisesta märksõna (tühi = kõik): tarkvara
-
-1. Tarkvaraarendaja — Näidis OÜ (2026-12-01)
-
-2. Vanem tarkvarainsener — Tehnoloogia AS (2026-11-29)
-
-...
-
-
-
-Kokku: 20
-
-
-
-If no matching job offers are found, the program prints:
-
-Sobivaid tööpakkumisi ei leitud.
-
-
-
-
-
-HOW IT WORKS
-
---------------------------------------------------------------------------------
-
-1. GraphQL Query (QUERY):
-
-   Sends a POST request containing a GraphQL jobOfferSearch query to
-
-   https://www.tootukassa.ee/web/graphql requesting the first 20 matching edges
-
-   along with four fields:
-
-   - nimetus        (Job title)
-
-   - asutusNimi     (Organization name)
-
-   - brandNimi      (Brand name)
-
-   - kinnitamineKp  (Approval/publication date)
-
-
-
-2. HTTP Request (search_jobs):
-
-   Serializes the query and search variable (otsisona) into a UTF-8 JSON
-
-   payload using urllib.request.Request and parses the JSON response.
-
-
-
-3. CLI Formatting (main):
-
-   Prompts the user in Estonian, handles empty inputs/results gracefully, and
-
-   formats each listing into a numbered list.
-
-
-
-
-
-PROJECT STRUCTURE
-
---------------------------------------------------------------------------------
-
-- tootukassa_working.py     Main application script (API query + CLI interface)
-
-- README.txt  Project documentation
-
-
-
-
-
-AUTHORS
-
---------------------------------------------------------------------------------
-
-- Group Project Team (Andikipbyte, Gekonsa, jaanusju-coder)
+Testid kasutavad näidis-CV-sid ja sünteetilisi Töötukassa vastuseid. Enne kogu testikomplekti käivitamist paigalda `requirements.txt` sõltuvus.
