@@ -224,3 +224,32 @@ def fetch_offers(
         progress(f"Laen palgaandmeid ({offset + len(batch)}/{len(salary_ids)}) …")
         salaries.update(fetch_salary_batch(batch))
     return [replace(offer, salary=salaries.get(offer.id)) for offer in offers]
+
+
+def split_keywords(text: str) -> list[str]:
+    """Eralda fraasid komade juurest ja säilita esimene kirjapilt."""
+    terms = {}
+    for part in text.split(","):
+        term = " ".join(part.split())
+        if any(c.isalnum() for c in term):
+            terms.setdefault(term.casefold(), term)
+    return list(terms.values())
+
+
+def search_many(keyword: str, *, limit: int | None = None,
+                progress: Callable[[str], None] = print) -> list[JobOffer]:
+    """Ühenda otsingud kuulutuse ID järgi ja rakenda ühist ülempiiri."""
+    terms = split_keywords(keyword)
+    if not terms:
+        if keyword.strip():
+            raise ToootsinguViga("Sisesta vähemalt üks märksõna.")
+        return fetch_offers("", limit=limit, progress=progress)
+
+    unique = {}
+    for index, term in enumerate(terms, 1):
+        progress(f"Otsin ({index}/{len(terms)})  {term} …")
+        for offer in fetch_offers(term, limit=limit, progress=progress):
+            unique.setdefault(offer.id, offer)
+            if len(unique) == limit:
+                return list(unique.values())
+    return list(unique.values())

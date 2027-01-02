@@ -5,7 +5,7 @@ import sys
 from decimal import Decimal
 
 from models import JobOffer, Salary, summarize
-from tootukassa import ToootsinguViga, fetch_offers
+from tootukassa import ToootsinguViga, search_many
 
 
 def positive_int(value: str) -> int:
@@ -77,7 +77,7 @@ def main(argv: list[str] | None = None) -> int:
         "--all", action="store_true", help="Lae kõik avaliku otsingu pakkumised."
     )
     mode.add_argument(
-        "--keyword", metavar="MÄRKSÕNA", help="Otsi ametinimetuse või märksõna järgi."
+        "--keyword", metavar="MÄRKSÕNA", help="Eralda otsingufraasid komadega."
     )
     parser.add_argument(
         "--limit",
@@ -103,7 +103,7 @@ def main(argv: list[str] | None = None) -> int:
             print(message, file=sys.stderr, flush=True)
 
         status("Laen tööpakkumisi Töötukassast …")
-        offers = fetch_offers(keyword, limit=args.limit, progress=status)
+        offers = search_many(keyword, limit=args.limit, progress=status)
         print_results(offers)
     except EOFError:
         print("Viga: sisesta märksõna või kasuta lippu --all.", file=sys.stderr)

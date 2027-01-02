@@ -8,27 +8,29 @@ from dataclasses import replace
 from pathlib import Path
 from queue import Empty, SimpleQueue
 from threading import Thread
-from tkinter import filedialog, ttk
+from tkinter import filedialog, messagebox, ttk
 from typing import TypeVar
 
 from cv_match import CvViga, Recommendation, normalize, read_cv, recommend_offer
+from export_csv import HEADERS, build_table, save_csv
 from main import format_salary
 from models import JobOffer, summarize
 from tootukassa import (
     BASE_URL,
     ToootsinguViga,
-    fetch_offers,
+    search_many,
+    split_keywords,
     fetch_salary_batch,
     iter_rows,
     parse_offer,
 )
 
-CANVAS = "#F2F5EF"
+CANVAS = "#EFF4FB"
 PAPER = "#FFFFFF"
-INK = "#162E28"
+INK = "#142443"
 MUTED = "#456059"
-GREEN = "#1D604A"
-MINT = "#B9EBD1"
+GREEN = "#1557B0"
+MINT = "#B6E9FF"
 LINE = "#CFDCD3"
 ERROR = "#9C372C"
 FONT = "Segoe UI"
@@ -49,15 +51,15 @@ def cv_suggestion(path: Path, progress: Callable[[str], None]) -> Recommendation
 
 def search_jobs(keyword: str, progress: Callable[[str], None]) -> list[JobOffer]:
     """Säilita kõik otsingutulemused ja tõsta ametinimetuse vasted ettepoole."""
-    term = normalize(keyword)
+    terms = [normalize(t) for t in split_keywords(keyword)]
 
     def title_priority(offer: JobOffer) -> int:
         title = normalize(offer.title)
-        if title == term:
+        if title in terms:
             return 0
-        return 1 if f" {term} " in f" {title} " else 2
+        return 1 if any(f" {t} " in f" {title} " for t in terms) else 2
 
-    return sorted(fetch_offers(keyword, progress=progress), key=title_priority)
+    return sorted(search_many(keyword, progress=progress), key=title_priority)
 
 
 def is_offer_url(url: str) -> bool:
@@ -79,8 +81,10 @@ class JobSearchApp:
         root.configure(background=CANVAS)
         self.configure_styles()
 
-        header = tk.Frame(root, background=INK, padx=30, pady=20)
+        header = tk.Frame(root, background=INK, padx=30, pady=13)
         header.pack(fill="x")
+        self.button(header, "Kasutusjuhend", self.show_help).pack(side="right")
+        tk.Frame(root, bg="#38BFC8", height=4).pack(fill="x")
         self.label(
             header, "Tööotsingu abiline", size=25, bold=True, foreground=PAPER, bg=INK
         ).pack(anchor="w")
@@ -91,7 +95,7 @@ class JobSearchApp:
             bg=INK,
         ).pack(anchor="w", pady=(4, 0))
 
-        body = tk.Frame(root, background=CANVAS, padx=28, pady=20)
+        body = tk.Frame(root, background=CANVAS, padx=28, pady=13)
         body.pack(fill="both", expand=True)
         self.form = self.panel(body)
         self.form.pack(fill="x")
@@ -106,7 +110,7 @@ class JobSearchApp:
         self.status.pack(side="left", fill="x", pady=4)
         self.content = tk.Frame(body, background=CANVAS)
         self.content.pack(fill="both", expand=True, pady=(14, 0))
-        self.show_home()
+        self.show_search()
 
     @staticmethod
     def label(
@@ -156,7 +160,7 @@ class JobSearchApp:
         )
         style.map(
             "Primary.TButton",
-            background=[("disabled", LINE), ("pressed", INK), ("active", "#277455")],
+            background=[("disabled", LINE), ("pressed", INK), ("active", "#143F91")],
             foreground=[("disabled", MUTED)],
         )
         style.configure(
@@ -239,31 +243,47 @@ class JobSearchApp:
             style="Primary.TButton" if primary else "Secondary.TButton",
         )
 
-    def show_home(self) -> None:
-        self.reset_view()
-        self.label(self.form, "Leia CV-le sobiv töö", size=17, bold=True).pack(
-            anchor="w"
+    def show_help(self) -> None:
+        """Ava juhend ka otsingu tulemusi kaotamata."""
+        messagebox.showinfo(
+            "Kasutusjuhend",
+            "1. Sisesta näiteks müüja, koka abi ja vajuta Enter. "
+            "Koma alustab uut otsingut. Tühik hoiab fraasi koos.\n\n"
+            "2. Vali tabelist rida. Topeltklõps või Enter avab kuulutuse "
+            "brauseris. Kandideerimiseks järgi kuulutuse juhiseid.\n\n"
+            "3. Salvesta CSV kirjutab kõik tabeli read koos linkidega faili. "
+            "Excelis vali vajadusel eraldajaks semikoolon.\n\n"
+            "4. Vali CV annab ühe soovituse tekstiga PDF-i või DOCX-i põhjal. "
+            "CV jääb sinu arvutisse.",
+            parent=self.root,
         )
-        self.label(
-            self.form,
-            "Vali tekstiga PDF või Wordi fail (.docx). CV jääb sinu arvutisse.",
-            foreground=MUTED,
-        ).pack(anchor="w", pady=(3, 12))
-        actions = tk.Frame(self.form, background=PAPER)
-        actions.pack(fill="x")
-        choose = self.button(actions, "Vali CV", self.choose_cv, primary=True)
-        choose.pack(side="left")
-        manual = self.button(actions, "Otsi ametit ilma CV-ta", self.show_search)
-        manual.pack(side="left", padx=(8, 0))
-        self.controls = [choose, manual]
-        choose.focus_set()
+
+    def export_results(self, table: list[list[str]]) -> None:
+        """Küsi failinime ja teata kirjutamise tulemusest."""
+        name = filedialog.asksaveasfilename(
+            parent=self.root, title="Salvesta tööpakkumised",
+            initialfile="toopakkumised.csv", defaultextension=".csv",
+            filetypes=[("CSV", "*.csv")],
+        )
+        if not name:
+            return
+        try:
+            save_csv(Path(name), table)
+        except OSError as error:
+            messagebox.showerror("Salvestamine ebaõnnestus", str(error), parent=self.root)
+            return
+        self.set_status(f"Salvestatud {len(table)} rida faili {Path(name).name}")
 
     def show_search(self, message: str = "", *, error: bool = False) -> None:
         """Ava ametiotsing ja vii klaviatuurifookus sisestusväljale."""
         self.reset_view()
-        self.label(self.form, "Mis on sinu unistuste amet?", size=17, bold=True).pack(
+        self.label(self.form, "Millist tööd otsid?", size=17, bold=True).pack(
             anchor="w"
         )
+        self.label(
+            self.form, "Eralda otsingud komaga. Näiteks müüja, koka abi, õpetaja",
+            foreground=MUTED,
+        ).pack(anchor="w")
         fields = tk.Frame(self.form, background=PAPER)
         fields.pack(fill="x", pady=(10, 0))
         entry = ttk.Entry(
@@ -281,6 +301,19 @@ class JobSearchApp:
         self.set_status(message, error=error)
         entry.focus_set()
         entry.selection_range(0, "end")
+        if not message:
+            for number, title, hint in (
+                ("01", "Otsi ametit", "Sisesta üks või mitu ametit ja vajuta Enter."),
+                ("02", "Proovi CV-ga", "Vali tekstiga PDF või DOCX. CV jääb sinu arvutisse."),
+                ("03", "Võta tulemused kaasa", "Salvesta otsingutulemused koos linkidega CSV-faili."),
+            ):
+                card = self.panel(self.content)
+                card.pack(fill="x", pady=(0, 7))
+                self.label(card, number, size=15, bold=True, foreground=GREEN).pack(
+                    side="left", padx=(0, 18)
+                )
+                self.label(card, title, bold=True).pack(anchor="w")
+                self.label(card, hint, foreground=MUTED).pack(anchor="w")
 
     def start_task(
         self,
@@ -432,6 +465,10 @@ class JobSearchApp:
         self.label(info, f"{len(offers)} {count}", size=14, bold=True, bg=CANVAS).pack(
             side="left"
         )
+        table = build_table(offers)
+        self.button(
+            info, "Salvesta CSV", lambda: self.export_results(table), primary=True
+        ).pack(side="right", padx=(12, 0))
         stats = summarize(offers)
         self.label(
             info, f"Palgasummaga {stats.with_salary}", foreground=MUTED, bg=CANVAS
@@ -454,29 +491,17 @@ class JobSearchApp:
         tree.configure(yscrollcommand=scrollbar.set)
         scrollbar.pack(side="right", fill="y")
         tree.pack(side="left", fill="both", expand=True)
-        for column, title, width in (
-            ("title", "Ametinimetus", 290),
-            ("company", "Tööandja", 190),
-            ("location", "Asukoht", 300),
-            ("salary", "Töötasu", 145),
-        ):
+        for column, title, width in zip(tree["columns"], HEADERS[:4], (245, 180, 190, 145)):
             tree.heading(column, text=title, anchor="w")
             tree.column(column, width=width, minwidth=95, anchor="w")
+        tree.tag_configure("stripe", background="#EDF5FF")
         by_id = {}
-        for offer in offers:
+        # Viies veerg ehk link läheb CSV-sse, ekraanil avab selle nupp.
+        for index, (offer, row) in enumerate(zip(offers, table)):
             item = str(offer.id)
             by_id[item] = offer
-            tree.insert(
-                "",
-                "end",
-                iid=item,
-                values=(
-                    offer.title,
-                    offer.employer or "Märkimata",
-                    ", ".join(offer.locations) or "Märkimata",
-                    format_salary(offer.salary),
-                ),
-            )
+            tree.insert("", "end", iid=item, values=row[:4],
+                        tags=("stripe",) if index % 2 else ())
 
         def selected_offer() -> JobOffer | None:
             selected = tree.selection()
@@ -495,6 +520,9 @@ class JobSearchApp:
                 self.open_offer(offer)
 
         tree.bind("<<TreeviewSelect>>", update_details)
+        tree.bind("<Double-1>", lambda event: (
+            open_selected(event) if tree.identify_row(event.y) else None
+        ))
         tree.bind("<Return>", open_selected)
         first = str(offers[0].id)
         tree.focus(first)

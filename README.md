@@ -17,7 +17,18 @@ Thonnys paigalda `pypdf` menüüst **Tools → Manage packages** (versioon `7.3.
 
 - **Vali CV** avab tekstiga PDF-i või Wordi `.docx` faili. Rakendus pakub ametinimetuste ja oskuste vastete järgi üht tööpakkumist ning selgitab valikut. CV sisu ja faili asukoht jäävad arvutisse.
 - **Sobib** avab pakkumise andmed. **Kandideeri Töötukassas** avab originaalkuulutuse brauseris.
-- **Ei sobi** avab unistuste ameti välja. Sama otsingu saab avada nupuga **Otsi ametit ilma CV-ta**. Sisesta amet ja vajuta **Enter**.
+- **Ei sobi** viib tagasi märksõnaotsingusse.
+
+### Otsing ja salvestamine
+
+1. Paki ZIP lahti. Ava terminal kaustas, kus asuvad `gui.py` ja `requirements.txt`, ning kasuta ülaltoodud käivituskäske. Windowsis võid käsu `python` asemel kasutada `py`.
+2. Sisesta avalehel näiteks **müüja, koka abi, õpetaja** ja vajuta Enter. See käivitab kolm eraldi otsingut. Fraas „koka abi” jääb kokku. Piisab vastest ühele otsingule. Korduvad märksõnad ja tühjad osad jäetakse vahele.
+3. Oota kõigi päringute lõppu. Iga kuulutus kuvatakse ID järgi üks kord. Täpsed ametinimetuste vasted tulevad esimesena. Kui päring ebaõnnestub, proovi uuesti või otsi märksõnu ükshaaval.
+4. Vali rida, et näha üksikasju. Topeltklõps või Enter avab kuulutuse brauseris. Kandideerimiseks järgi kuulutuse juhiseid.
+5. Vajuta **Salvesta CSV**, vali kaust ja kinnita salvestamine. Fail sisaldab kõiki viimase lõpetatud märksõnaotsingu tabeliridu ja kuulutuste linke. Kui muudad teksti, vajuta enne eksporti uuesti Enter.
+6. Kui Excel näitab kõike ühes veerus, impordi fail menüüst **Andmed → Tekstist/CSV-st**. Vali UTF-8 ja eraldajaks semikoolon. Valemina tõlgendatavate tekstide ette lisab programm ülakoma.
+
+Nupp **Kasutusjuhend** avab lühijuhendi. CSV eksport on märksõnaotsingu tulemuste vaates. CV soovituse saamiseks kasuta nuppu **Vali CV**.
 
 Loetamatu, skannitud või parooliga kaitstud PDF-i korral vali tekstiga PDF või Wordi CV. Võid jätkata ka ametiotsinguga. PDF võib olla kuni 25 lehekülge pikk ja CV fail kuni 10 MB.
 
@@ -29,6 +40,7 @@ Käsureaversioon kasutab Pythoni standardteeki.
 python main.py
 python main.py --keyword "puhastusteenindaja"
 python main.py --all
+python main.py --keyword "müüja, koka abi" --limit 20
 python main.py --all --limit 10
 ```
 
@@ -51,3 +63,15 @@ python -m unittest discover -s tests -v
 ```
 
 Testid kasutavad näidis-CV-sid ja sünteetilisi Töötukassa vastuseid. Enne kogu testikomplekti käivitamist paigalda `requirements.txt` sõltuvus.
+
+
+## Kuidas täiendused töötavad?
+
+- `tootukassa.py` funktsioon `split_keywords` jagab teksti komade kohalt. `search_many` käib fraasid tsükliga läbi ning talletab pakkumised sõnastikus, mille võti on kuulutuse ID. Käsureal kehtib piirang kogu tulemusele.
+- `gui.py` järjestab tulemused, näitab neid tabelis ja avab salvestusdialoogi. `main.py` kasutab sama mitme fraasi otsingut käsureal.
+- `export_csv.py` funktsioon `build_table` moodustab kahemõõtmelise järjendi. Igas reas on amet, tööandja, asukoht, töötasu ja link. Kui tabelis on tulemusi, annab `table[0][2]` esimese pakkumise asukoha. Graafiline tabel näitab iga rea nelja esimest välja. Funktsioon `save_csv` kirjutab faili kõik viis välja.
+- `tests/test_multi_csv.py` kontrollib fraaside eraldamist, korduste eemaldamist, järjestust, tulemuste piirangut ja CSV sisu.
+
+## Käsitsi kontrollimine
+
+Proovi otsingut **kokk, KOKK, koka abi**. Kontrolli, et tehakse kaks otsingut. Võrdle CSV andmeridade arvu ekraani pakkumiste arvuga ning ava üks link. Kontrolli ka salvestamise katkestamist ja tühja otsingut. Kasuta CV katseks väljamõeldud andmeid.
